@@ -390,20 +390,24 @@ endfunction()
 # Adds warnings compiler options to the target depending on the category
 # target Target name
 ####################################################################################
-function( set_compiler_warnings target)
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set(WARNINGS "-Werror"
-                 "-Wall")
-  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(WARNINGS "-Werror"
-                 "-Wall")
-  elseif(MSVC)
-    set(WARNINGS "/WX"
-                 "/W4")
-  endif()
 
-  target_compile_options(${target} PRIVATE ${WARNINGS}) 
+function(set_compiler_warnings target)
+    # Return if WARNINGS_AS_ERROR is OFF
+    if(NOT WARNINGS_AS_ERROR)
+        return()
+    endif()
+
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set(WARNINGS "-Werror" "-Wall")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        set(WARNINGS "-Werror" "-Wall")
+    elseif(MSVC)
+        set(WARNINGS "/WX" "/W4")
+    endif()
+
+    target_compile_options(${target} PRIVATE ${WARNINGS})
 endfunction()
+
 
 ####################################################################################
 # Adds or replace a compiler option
@@ -533,12 +537,29 @@ function(get_latest_supported_cxx CXX_STANDARD)
     
     # we need to set CMAKE_CXX_STANDARD in order to use the flags for 'check_cxx_source_compiles'
     if(${CMAKE_VERSION} VERSION_LESS "3.8.0") 
-        set(CMAKE_CXX_STANDARD 14)
+        set(CMAKE_CXX_STANDARD 20)
     else()
-        set(CMAKE_CXX_STANDARD 17)
-    endif()    
+        set(CMAKE_CXX_STANDARD 23)
+    endif()
 
     include(CheckCXXSourceCompiles)
+
+    check_cxx_source_compiles(" 
+                              constexpr int f()
+                              {
+                                  if consteval
+                                  {
+                                      return 23;
+                                  }
+                                  else
+                                  {
+                                      return 20;
+                                  }
+                              }
+
+                              int main() { return f(); }
+                              "
+                              HAS_CXX23_SUPPORT)
 
     check_cxx_source_compiles("
                               #include <type_traits>
@@ -597,15 +618,22 @@ function(get_latest_supported_cxx CXX_STANDARD)
 
     if (HAS_NO_EXCEPT_TYPE_SIGNATURE_SUPPORT AND HAS_STL_NO_EXCEPT_TYPE_SIGNATURE_SUPPORT AND
         HAS_PARTIAL_SPECIALIZATION_FOR_ARRAYS)
-        set(MAX_CXX_STD 17)
+        if (HAS_CXX23_SUPPORT)
+            set(MAX_CXX_STD 23)
+        else()
+            set(MAX_CXX_STD 20)
+        endif()
     else()
         if (HAS_CXX_CONSTEXPR)
-            set(MAX_CXX_STD 14)
+            if (HAS_CXX23_SUPPORT)
+                set(MAX_CXX_STD 23)
+            else()
+                set(MAX_CXX_STD 20)
+            endif()
         else()
-            set(MAX_CXX_STD 11)
+            set(MAX_CXX_STD 20)
         endif()
     endif()
     
     set(${CXX_STANDARD} ${MAX_CXX_STD} PARENT_SCOPE)
 endfunction()
-
